@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>App-2 | Fabric Design → Yarn Planning</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    body { font-family: Arial, sans-serif; padding: 16px; }
+    h2, h3 { text-align: center; }
+
+    input, select, button {
+      width: 100%;
+      padding: 10px;
+      font-size: 16px;
+      margin-bottom: 8px;
+      box-sizing: border-box;
+    }
+
+    .hidden { display: none; }
+
+    .home-card {
+      border:1px solid #444;
+      padding:12px;
+      margin-bottom:10px;
+    }
+
+    .top-grid {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:12px;
+    }
+
+    @media(max-width:520px){
+      .top-grid{grid-template-columns:1fr;}
+    }
+
+    .block {
+      border:2px solid #444;
+      padding:10px;
+      margin-bottom:15px;
+    }
+
+    .block-title {
+      font-weight:bold;
+      margin-bottom:8px;
+    }
+
+    .row {
+      display:grid;
+      grid-template-columns:1.2fr 1fr 1fr auto auto;
+      gap:6px;
+      margin-bottom:6px;
+      align-items:center;
+    }
+
+    table{
+      width:100%;
+      border-collapse:collapse;
+      margin-top:10px;
+      font-size:14px;
+    }
+
+    th,td{
+      border:1px solid #000;
+      padding:6px;
+      text-align:center;
+    }
+
+    th{
+      background:#f0f0f0;
+      font-weight:bold;
+    }
+
+    .section-row td{
+      font-weight:bold;
+      background:#eaeaea;
+      text-align:left;
+    }
+
+    .total-row td{
+      font-weight:bold;
+    }
+
+    /* ===== PRINT: EXACT LIKE YOUR SAMPLE ===== */
+    @media print {
+
+      /* hide non-print sections */
+      #homePage,
+      .block,
+      button,
+      #colourRows,
+      #addColourBtn,
+      h3 + button {
+        display:none !important;
+      }
+
+      body {
+        padding:0;
+        font-size:14px;
+      }
+
+      h2 {
+        font-size:16px;
+        margin-bottom:8px;
+      }
+
+      .top-grid label {
+        font-weight:bold;
+      }
+
+      input, select {
+        border:none;
+        padding:0;
+        margin:0 0 4px 0;
+        font-size:14px;
+      }
+
+      h3 {
+        text-align:left;
+        margin-top:12px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<!-- HOME -->
+<div id="homePage">
+  <h2>App-2 · Yarn Planning</h2>
+  <button onclick="createNew()">Create New Design</button>
+  <h3>Saved Designs</h3>
+  <div id="designList"></div>
+</div>
+
+<!-- EDITOR -->
+<div id="editorPage" class="hidden">
+  <button onclick="goHome()">← Home</button>
+  <h2>App-2 · Fabric Design → Yarn Planning</h2>
+
+  <div class="top-grid">
+    <div><label>Yarn Count</label><select id="yarnCount" onchange="onYarnChange()">
+      <option value="">Select</option>
+      <option value="10">10s</option><option value="14">14s</option>
+      <option value="26">26s</option><option value="32">32s</option>
+      <option value="40">40s</option><option value="60">60s</option>
+      <option value="84">84s</option>
+    </select></div>
+
+    <div><label>Fabric Length</label><input type="number" id="fabricLength"></div>
+    <div><label>Reed</label><input type="number" id="reedValue"></div>
+    <div><label>Wastage (%)</label><input type="number" id="wastagePercent" value="0"></div>
+    <div><label>Yarn Length per Hank</label><input type="number" id="hankLength"></div>
+    <div><label>Repeat</label><input type="number" id="designRepeat" value="1"></div>
+    <div><label>Border</label><select id="borderType" onchange="applyBorder()">
+      <option value="0">No</option>
+      <option value="1">One Side</option>
+      <option value="2">Two Side</option>
+    </select></div>
+    <div><label>Unit</label><select id="globalUnit" onchange="refreshAllRowThreads()">
+      <option value="inch">Inch</option>
+      <option value="cm">CM</option>
+    </select></div>
+    <div><label>Than</label><input type="number" id="thanValue" value="1"></div>
+  </div>
+
+  <hr>
+
+  <div id="blocks"></div>
+
+  <button onclick="calculate()">Calculate</button>
+  <div style="display:flex; gap:10px;">
+    <button onclick="saveDesign()">Save</button>
+    <button onclick="window.print()">Print</button>
+  </div>
+
+  <h3>Weaver Instruction</h3>
+  <div id="weaverTable"></div>
+
+  <h3>Dyeing Instruction</h3>
+  <div id="dyeTable"></div>
+
+  <hr>
+
+  <!-- COLOUR LIST (RESTORED) -->
+  <h3>Colour List</h3>
+  <button onclick="editColours()">Edit</button>
+  <button onclick="saveColours()">Save</button>
+  <div id="colourRows" style="display:none;"></div>
+  <button id="addColourBtn" onclick="addColourRow()" style="display:none;">Add Colour</button>
+</div>
+
+<script>
+/* ===== LOGIC: SAME AS YOUR LOCKED VERSION ===== */
+
+function threadsPerInch(y){return y==10?42:y==14?48:y==26?60:y==32?64:y==40?74:y==60?80:y==84?96:0;}
+function toInches(v,u){return u==='cm'?v/2.54:v;}
+
+function showEditor(){homePage.classList.add('hidden');editorPage.classList.remove('hidden');}
+function goHome(){editorPage.classList.add('hidden');homePage.classList.remove('hidden');loadHome();}
+function createNew(){showEditor();applyBorder();}
+
+/* Colour master */
+function getColours(){return JSON.parse(localStorage.getItem('app2_colours')||'[]');}
+function setColours(a){localStorage.setItem('app2_colours',JSON.stringify(a));}
+function editColours(){colourRows.style.display='block';addColourBtn.style.display='block';colourRows.innerHTML='';getColours().forEach(c=>addColourRow(c));}
+function addColourRow(v=''){const d=document.createElement('div');d.innerHTML=`<input value="${v}"><button onclick="this.parentElement.remove()">🗑</button>`;colourRows.appendChild(d);}
+function saveColours(){const a=[];document.querySelectorAll('#colourRows input').forEach(i=>i.value&&a.push(i.value));setColours(a);colourRows.style.display='none';addColourBtn.style.display='none';refreshAllColourDropdowns();}
+function fillColourDropdown(s){s.innerHTML='<option value="">Select colour</option>';getColours().forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;s.appendChild(o);});}
+function refreshAllColourDropdowns(){document.querySelectorAll('.color').forEach(s=>{const v=s.value;fillColourDropdown(s);s.value=v;});}
+
+/* Blocks */
+function createRow(){const r=document.createElement('div');r.className='row';r.innerHTML=`<select class="color"></select><input class="width" type="number" oninput="updateRowThreads(this)"><input class="threads" type="number" oninput="updateRowThreads(this)"><button onclick="addRowBelow(this)">＋</button><button onclick="deleteRow(this)">🗑</button>`;fillColourDropdown(r.querySelector('.color'));return r;}
+function addRowBelow(b){b.closest('.row').after(createRow());}
+function deleteRow(b){const blk=b.closest('.block');if(blk.querySelectorAll('.row').length>1)b.closest('.row').remove();}
+function createBlock(type,title,rows){const b=document.createElement('div');b.className='block';b.dataset.type=type;b.innerHTML=`<div class="block-title">${title}</div>`;for(let i=0;i<rows;i++)b.appendChild(createRow());return b;}
+function applyBorder(){blocks.innerHTML='';const t=+borderType.value;if(t>=1)blocks.appendChild(createBlock('border','Border (Top)',1));blocks.appendChild(createBlock('design','Design',3));if(t==2)blocks.appendChild(createBlock('border','Border (Bottom)',1));}
+
+/* Auto thread */
+function updateRowThreads(i){const r=i.closest('.row'),w=r.querySelector('.width'),t=r.querySelector('.threads'),y=+yarnCount.value;if(!y)return;const tpi=threadsPerInch(y);if(i.classList.contains('width')&&w.value)t.value=Math.round(toInches(+w.value,globalUnit.value)*tpi);if(i.classList.contains('threads')&&t.value){const inch=+t.value/tpi;w.value=globalUnit.value==='cm'?(inch*2.54).toFixed(2):inch.toFixed(2);}}
+function refreshAllRowThreads(){document.querySelectorAll('.width').forEach(updateRowThreads);}
+function onYarnChange(){if(!fabricLength.value)fabricLength.value=29;if(!hankLength.value){const y=+yarnCount.value;hankLength.value=y==10?2900:y==14?2950:(y>=26&&y<=40)?3000:y==60?3100:y==84?3200:'';}refreshAllRowThreads();}
+
+/* Calculation */
+function calculate(){
+  const repeat=+designRepeat.value||1,fl=+fabricLength.value||0,hl=+hankLength.value||1,waste=+wastagePercent.value||0,than=+thanValue.value||1,reed=+reedValue.value||1;
+  let dye={},db=0,bs=0,seq=1,last='',w='<table><tr><th>Seq</th><th>Colour</th><th>Threads</th></tr>';
+  document.querySelectorAll('.block').forEach(b=>{
+    const type=b.dataset.type;let sum=0;
+    if(type!==last){w+=`<tr class="section-row"><td colspan="3">--- ${type==='design'?'DESIGN':'BORDER'} ---</td></tr>`;last=type;}
+    b.querySelectorAll('.row').forEach(r=>{
+      const c=r.querySelector('.color').value,t=+r.querySelector('.threads').value;
+      if(!c||!t)return;
+      w+=`<tr><td>${seq++}</td><td>${c}</td><td>${t}</td></tr>`;
+      sum+=t;dye[c]=(dye[c]||0)+(type==='design'?t*repeat:t);
+    });
+    type==='design'?db+=sum:bs+=sum;
+  });
+  const total=db*repeat+bs;
+  w+=`<tr class="total-row"><td>Reed:${reed}</td><td>Width Drum:${(total/reed).toFixed(2)}</td><td>${db}×${repeat}+${bs}=${total}</td></tr></table>`;
+  weaverTable.innerHTML=w;
+
+  let d='<table><tr><th>Colour</th><th>Total Threads</th><th>Hanks</th></tr>',ts=0,hs=0;
+  for(const c in dye){const h=(dye[c]*fl*(1+waste/100)/hl)*than;ts+=dye[c];hs+=h;d+=`<tr><td>${c}</td><td>${dye[c]}</td><td>${h.toFixed(2)}</td></tr>`;}
+  d+=`<tr class="total-row"><td>TOTAL</td><td>${ts}</td><td>${hs.toFixed(2)}</td></tr></table>`;
+  dyeTable.innerHTML=d;
+}
+
+/* Home save/open */
+function loadHome(){designList.innerHTML='';const data=JSON.parse(localStorage.getItem('app2_designs')||'[]');data.forEach((d,i)=>{const div=document.createElement('div');div.className='home-card';div.innerHTML=`<b>${d.name}</b><br><small>${d.date}</small><br><button onclick="openDesign(${i})">Open</button> <button onclick="deleteDesign(${i})">Delete</button>`;designList.appendChild(div);});}
+function saveDesign(){const name=prompt('Design name');if(!name)return;const state={yarnCount:yarnCount.value,fabricLength:fabricLength.value,reedValue:reedValue.value,wastagePercent:wastagePercent.value,hankLength:hankLength.value,designRepeat:designRepeat.value,borderType:borderType.value,globalUnit:globalUnit.value,thanValue:thanValue.value,blocks:[]};document.querySelectorAll('.block').forEach(b=>{const blk={type:b.dataset.type,title:b.querySelector('.block-title').innerText,rows:[]};b.querySelectorAll('.row').forEach(r=>blk.rows.push({color:r.querySelector('.color').value,width:r.querySelector('.width').value}));state.blocks.push(blk);});const data=JSON.parse(localStorage.getItem('app2_designs')||'[]');data.push({name,date:new Date().toLocaleString(),state});localStorage.setItem('app2_designs',JSON.stringify(data));goHome();}
+function openDesign(i){const data=JSON.parse(localStorage.getItem('app2_designs')||'[]');if(!data[i])return;const s=data[i].state;showEditor();yarnCount.value=s.yarnCount;fabricLength.value=s.fabricLength;reedValue.value=s.reedValue;wastagePercent.value=s.wastagePercent;hankLength.value=s.hankLength;designRepeat.value=s.designRepeat;borderType.value=s.borderType;globalUnit.value=s.globalUnit;thanValue.value=s.thanValue;blocks.innerHTML='';s.blocks.forEach(b=>{const blk=document.createElement('div');blk.className='block';blk.dataset.type=b.type;blk.innerHTML=`<div class="block-title">${b.title}</div>`;b.rows.forEach(r=>{const row=createRow();row.querySelector('.color').value=r.color;row.querySelector('.width').value=r.width;blk.appendChild(row);});blocks.appendChild(blk);});refreshAllColourDropdowns();refreshAllRowThreads();}
+function deleteDesign(i){if(!confirm('Delete design?'))return;const data=JSON.parse(localStorage.getItem('app2_designs'));data.splice(i,1);localStorage.setItem('app2_designs',JSON.stringify(data));loadHome();}
+
+loadHome();
+</script>
+
+</body>
+</html>
